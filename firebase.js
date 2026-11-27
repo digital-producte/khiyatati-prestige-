@@ -10,6 +10,8 @@ let currentUser = null, authMode = 'login', firebaseSyncQueue = Promise.resolve(
 const ensureQueues = new Map();
 const uploadedImageCache = new Map();
 const SCHEMA_VERSION = 2;
+// Storage is not enabled in the current official deployment. Text data must sync even when an order has local images.
+const ENABLE_IMAGE_STORAGE = false;
 const ARRAY_FIELDS = ['orders','clients','supplies','inventoryProducts','shoppingItems','goals','expenses','financialArchives','pricingCalculations','supplyCatalog'];
 
 const authError = message => { const el = document.getElementById('auth-error'); if (el) el.textContent = message; };
@@ -34,6 +36,16 @@ async function migrateImages(uid, record) {
   const output = JSON.parse(JSON.stringify(record || {}));
   const recordId = output.id ?? output.orderId ?? output.clientId ?? 'record';
   const failedFields = [];
+  if (!ENABLE_IMAGE_STORAGE) {
+    for (const field of ['fabricImages','modelImages']) {
+      if (Array.isArray(output[field]) && output[field].some(isDataUrl)) { output[field] = []; failedFields.push(field); }
+    }
+    for (const field of ['fabricImage','modelImage','image','image1','image2']) {
+      if (isDataUrl(output[field])) { output[field] = ''; failedFields.push(field); }
+    }
+    if (failedFields.length) output.imageSyncPending = true;
+    return output;
+  }
   for (const field of ['fabricImages','modelImages']) {
     if (!Array.isArray(output[field])) continue;
     try { output[field] = await Promise.all(output[field].map((image, i) => uploadImageIfNeeded(uid, recordId, field, i, image))); }
@@ -71,6 +83,26 @@ async function loadV2(uid) {
   return result;
 }
 const useful = data => data && typeof data === 'object' && (ARRAY_FIELDS.some(field => Array.isArray(data[field]) && data[field].length) || Boolean(data.workshopLogo));
+function preserveLocalImages(remote, local) {
+  const result = { ...remote };
+  for (const field of ['orders', 'inventoryProducts', 'shoppingItems']) {
+    const localItems = new Map((Array.isArray(local?.[field]) ? local[field] : []).map(item => [String(item?.id), item]));
+    result[field] = (Array.isArray(result[field]) ? result[field] : []).map(item => {
+      const old = localItems.get(String(item?.id));
+      if (!old) return item;
+      const copy = { ...item };
+      for (const key of ['fabricImages', 'modelImages', 'fabricImage', 'modelImage', 'image', 'image1', 'image2']) {
+        const value = old[key];
+        const hasValue = Array.isArray(value) ? value.some(Boolean) : Boolean(value);
+        const remoteValue = copy[key];
+        const remoteHasValue = Array.isArray(remoteValue) ? remoteValue.some(Boolean) : Boolean(remoteValue);
+        if (!remoteHasValue && hasValue) copy[key] = value;
+      }
+      return copy;
+    });
+  }
+  return result;
+}
 const syncErrorText = error => `${error?.code || 'unknown'}${error?.message ? ` — ${String(error.message).slice(0, 140)}` : ''}`;
 async function syncV2(uid, data, migrationId = `sync-${Date.now()}`) {
   const snapshot = JSON.parse(JSON.stringify(data || {}));
@@ -85,7 +117,7 @@ async function ensureUserDocumentInternal(user) {
     await window.restoreIndexedDbBackup?.(uid);
     const localData = window.getAppDataSnapshot?.() || {};
     const current = await loadV2(uid);
-    if (current) { window.applyAppDataSnapshot?.(current); window.firebaseCloudStatus?.('متصل بالسحابة — الإصدار الآمن'); return; }
+    if (current) { window.applyAppDataSnapshot?.(preserveLocalImages(current, localData)); window.firebaseCloudStatus?.('متصل بالسحابة — الإصدار الآمن'); return; }
     const legacySnap = await getDoc(doc(db, 'users', uid, 'appData', 'main'));
     const legacy = legacySnap.exists() ? legacySnap.data() : null;
     const localSize = JSON.stringify(localData).length, legacySize = JSON.stringify(legacy || {}).length;

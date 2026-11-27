@@ -1,4 +1,4 @@
-const CACHE_NAME = 'khiyati-v73';
+const CACHE_NAME = 'khiyati-v74';
 const APP_SHELL = ['./', './index.html', './manifest.json', './style.css', './script.js', './firebase.js', './privacy.html', './terms.html', './icon.png', './prestige-digital.jpg', './sw.js'];
 
 self.addEventListener('install', event => {
