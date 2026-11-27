@@ -116,6 +116,16 @@ async function ensureUserDocumentInternal(user) {
   try {
     await window.restoreIndexedDbBackup?.(uid);
     const localData = window.getAppDataSnapshot?.() || {};
+    // An explicit local import or offline edit is newer than the cloud copy.
+    // Push it first so logout/relogin cannot restore the older cloud snapshot.
+    if (window.hasPendingLocalSync?.(uid) && useful(localData)) {
+      window.firebaseCloudStatus?.('جاري تثبيت النسخة المحلية المستوردة…');
+      await syncV2(uid, localData, `local-priority-${Date.now()}`);
+      window.clearLocalSyncPending?.(uid);
+      window.applyAppDataSnapshot?.(localData);
+      window.firebaseCloudStatus?.('تم تثبيت النسخة المستوردة');
+      return;
+    }
     const current = await loadV2(uid);
     if (current) { window.applyAppDataSnapshot?.(preserveLocalImages(current, localData)); window.firebaseCloudStatus?.('متصل بالسحابة — الإصدار الآمن'); return; }
     const legacySnap = await getDoc(doc(db, 'users', uid, 'appData', 'main'));

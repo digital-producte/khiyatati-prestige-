@@ -250,7 +250,8 @@ if ('serviceWorker' in navigator) {
                             if ((!cycle || !Object.keys(cycle).length) && importedData.cycle) cycle = importedData.cycle;
                             if (!selectedTheme && importedData.selectedTheme) selectedTheme = importedData.selectedTheme;
 
-                            const saved = saveData(false);
+                            // Treat an imported backup as a newer local version and keep it pending until cloud confirms it.
+                            const saved = saveData(true);
                             if (saved && activeUid && window.firebaseSyncAppData && firebaseUser) await window.firebaseSyncAppData(getAppDataSnapshot());
                             initApp();
                             showAlert(saved ? '🎉 تم دمج البيانات بنجاح دون حذف البيانات الموجودة!' : '⚠️ تم الدمج لكن تعذر حفظ كل البيانات محليًا. صدّري نسخة احتياطية قبل إغلاق التطبيق.');
