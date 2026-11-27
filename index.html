@@ -30,6 +30,13 @@
         </div>
     </section>
     <div id="app-shell" class="hidden">
+    <div id="install-app-banner" class="hidden sticky top-0 z-[70] bg-rose-600 text-white px-4 py-2.5 shadow-md">
+        <div class="max-w-md mx-auto flex items-center gap-2 text-xs">
+            <span class="flex-1 font-bold">ثبتي تطبيق خياطتي للوصول السريع والعمل بسهولة.</span>
+            <button type="button" onclick="installApp()" class="bg-white text-rose-600 px-3 py-1.5 rounded-lg font-extrabold whitespace-nowrap">تثبيت</button>
+            <button type="button" onclick="dismissInstallBanner()" aria-label="إغلاق" class="text-white/90 text-lg leading-none">×</button>
+        </div>
+    </div>
 <header class="sticky top-0 z-40 glass-header border-b border-rose-100 shadow-sm">
         <div class="max-w-md mx-auto px-4 py-3">
             <div class="flex items-center justify-between">
@@ -695,6 +702,15 @@
         </div>
     </div>
 
+    <div id="image-viewer-modal" class="fixed inset-0 z-[100] hidden bg-black/95 p-3" role="dialog" aria-modal="true" onclick="if(event.target===this) closeImageViewer()">
+        <div class="h-full flex flex-col items-center justify-center gap-3">
+            <div class="w-full flex items-center justify-between text-white">
+                <strong id="image-viewer-title" class="text-xs truncate px-2">صورة</strong>
+                <button type="button" onclick="closeImageViewer()" aria-label="إغلاق الصورة" class="w-10 h-10 rounded-full bg-white/15 text-white text-2xl">×</button>
+            </div>
+            <img id="image-viewer-image" src="" alt="صورة" class="max-w-full max-h-[calc(100vh-90px)] object-contain rounded-lg" onclick="event.stopPropagation()">
+        </div>
+    </div>
     <div id="google-password-modal" class="fixed inset-0 z-[60] flex items-center justify-center p-4 modal-backdrop hidden">
         <div class="bg-white w-full max-w-md rounded-2xl p-5 space-y-3 shadow-xl" dir="rtl">
             <h3 class="font-bold text-slate-800">أضيفي كلمة مرور للحساب</h3>

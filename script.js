@@ -425,18 +425,66 @@ if ('serviceWorker' in navigator) {
             restoreLastSection();
         }
 
+        let currentAppSection = 'home';
+        function showAppSectionFromHistory(section) {
+            currentAppSection = section || 'home';
+            if (currentAppSection === 'home') return goHome(false);
+            if (currentAppSection === 'active-orders') return openActiveOrders(false);
+            if (currentAppSection === 'finance-calculator') return openCosts('calculator', false);
+            if (currentAppSection === 'finance-project') return openCosts('project', false);
+            if (['orders', 'archive', 'clients', 'inventory', 'goals', 'settings'].includes(currentAppSection)) return switchTab(currentAppSection, false);
+            return goHome(false);
+        }
         function saveLastSection(section) {
             try { sessionStorage.setItem('momprenuer_last_section', JSON.stringify(section)); } catch (error) {}
+            currentAppSection = section || 'home';
+            if (history.state?.khiyatiSection !== currentAppSection) history.pushState({ khiyatiSection: currentAppSection }, '', location.href);
         }
+        if (!history.state?.khiyatiSection) history.replaceState({ khiyatiSection: 'home' }, '', location.href);
+        window.addEventListener('popstate', event => {
+            const section = event.state?.khiyatiSection;
+            if (section) showAppSectionFromHistory(section);
+            else history.pushState({ khiyatiSection: currentAppSection }, '', location.href);
+        });
+
+        let deferredInstallPrompt = null;
+        window.addEventListener('beforeinstallprompt', event => {
+            event.preventDefault();
+            deferredInstallPrompt = event;
+            document.getElementById('install-app-banner')?.classList.remove('hidden');
+        });
+        window.addEventListener('appinstalled', () => {
+            deferredInstallPrompt = null;
+            document.getElementById('install-app-banner')?.classList.add('hidden');
+        });
+        window.installApp = async () => {
+            if (!deferredInstallPrompt) return showAlert('يمكن تثبيت التطبيق من قائمة المتصفح إذا لم يظهر زر التثبيت.');
+            deferredInstallPrompt.prompt();
+            await deferredInstallPrompt.userChoice.catch(() => {});
+            deferredInstallPrompt = null;
+            document.getElementById('install-app-banner')?.classList.add('hidden');
+        };
+        window.dismissInstallBanner = () => document.getElementById('install-app-banner')?.classList.add('hidden');
+
+        function openImageViewer(src, alt = 'صورة') {
+            const modal = document.getElementById('image-viewer-modal');
+            const image = document.getElementById('image-viewer-image');
+            const title = document.getElementById('image-viewer-title');
+            if (!modal || !image) return;
+            image.src = src || '';
+            image.alt = alt;
+            if (title) title.textContent = alt || 'صورة';
+            modal.classList.remove('hidden');
+            document.body.classList.add('overflow-hidden');
+        }
+        window.openImageViewer = openImageViewer;
+        window.closeImageViewer = () => { document.getElementById('image-viewer-modal')?.classList.add('hidden'); document.body.classList.remove('overflow-hidden'); };
+        window.addEventListener('keydown', event => { if (event.key === 'Escape') window.closeImageViewer?.(); });
 
         function restoreLastSection() {
             let savedSection = null; try { const stored = sessionStorage.getItem('momprenuer_last_section'); savedSection = stored ? JSON.parse(stored) : null; } catch (error) { savedSection = null; }
             if (!savedSection) return;
-            if (savedSection === 'home') return goHome(false);
-            if (savedSection === 'active-orders') return openActiveOrders(false);
-            if (savedSection === 'finance-calculator') return openCosts('calculator', false);
-            if (savedSection === 'finance-project') return openCosts('project', false);
-            if (['orders', 'archive', 'clients', 'inventory', 'goals', 'settings'].includes(savedSection)) switchTab(savedSection, false);
+            showAppSectionFromHistory(savedSection);
         }
 
         function getAppDataSnapshot() {
@@ -536,8 +584,10 @@ if ('serviceWorker' in navigator) {
         }
 
         function firebaseCloudStatus(message) {
+            const text = String(message || '');
             const status = document.querySelector('#display-user-name')?.parentElement?.nextElementSibling?.querySelector('span:last-child');
-            if (status) status.textContent = message;
+            if (status) status.textContent = text;
+            console.info('[Khiyati Firebase]', text);
         }
         window.getAppDataSnapshot = getAppDataSnapshot;
         window.getCurrentUserName = getCurrentUserName;
@@ -1086,7 +1136,7 @@ if ('serviceWorker' in navigator) {
             const fabricImages = getOrderImages(order, 'fabric');
             const modelImages = getOrderImages(order, 'model');
             if (!fabricImages.length && !modelImages.length) return '';
-            const gallery = (title, images, alt) => images.length ? `<div><span class="text-[10px] text-slate-500 block mb-1">${title} (${images.length})</span><div class="grid grid-cols-2 gap-1.5">${images.map((image, index) => `<img src="${image}" alt="${alt} ${index + 1}" class="w-full h-24 object-cover rounded-xl border">`).join('')}</div></div>` : '';
+            const gallery = (title, images, alt) => images.length ? `<div><span class="text-[10px] text-slate-500 block mb-1">${title} (${images.length})</span><div class="grid grid-cols-2 gap-1.5">${images.map((image, index) => `<img src="${image}" alt="${alt} ${index + 1}" onclick="openImageViewer(this.src, this.alt)" role="button" tabindex="0" class="w-full h-24 object-cover rounded-xl border cursor-zoom-in" onkeydown="if(event.key==='Enter'||event.key===' ') openImageViewer(this.src, this.alt)">`).join('')}</div></div>` : '';
             return `<div class="grid grid-cols-1 gap-2 pt-1 border-t">${gallery('الأقمشة', fabricImages, 'صورة القماش')}${gallery('المودالات والأطقم', modelImages, 'صورة المودال')}</div>`;
         }
 
@@ -2115,12 +2165,19 @@ if ('serviceWorker' in navigator) {
                 const snapshot = getAppDataSnapshot();
                 if (activeUid) {
                     queueLocalBackup(activeUid, snapshot).then(() => {
-                        if (syncCloud && window.firebaseSyncAppData && firebaseUser) {
+                        if (!syncCloud) return;
+                        if (window.firebaseSyncAppData && firebaseUser) {
+                            firebaseCloudStatus('جاري إرسال البيانات إلى Firebase…');
                             return window.firebaseSyncAppData(snapshot);
                         }
-                    }).catch(error => console.warn('Could not persist recovery snapshot:', error));
+                        firebaseCloudStatus('لم تبدأ المزامنة: جلسة Firebase غير جاهزة');
+                        return false;
+                    }).catch(error => { console.warn('Could not persist recovery snapshot:', error); firebaseCloudStatus(`فشل الحفظ المحلي: ${error?.message || 'unknown'}`); });
                 } else if (syncCloud && window.firebaseSyncAppData && firebaseUser) {
+                    firebaseCloudStatus('جاري إرسال البيانات إلى Firebase…');
                     window.firebaseSyncAppData(snapshot);
+                } else if (syncCloud) {
+                    firebaseCloudStatus('لم تبدأ المزامنة: جلسة Firebase غير جاهزة');
                 }
                 if (appLanguage !== 'ar') setTimeout(() => applyAppLocale(), 0);
                 return true;
