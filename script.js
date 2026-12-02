@@ -5,10 +5,12 @@ if ('serviceWorker' in navigator) {
     // Firebase imports are remote and may be unavailable while offline. Give the
     // local session priority so the auth-loading screen never becomes a blank page.
     setTimeout(() => {
+      // navigator.onLine can be true on a Wi-Fi/mobile network with no real
+      // internet. If Firebase has not opened the account, use the saved local
+      // session instead of showing the login screen.
       if (typeof window.activateOfflineSession === 'function' &&
-          document.body.classList.contains('auth-loading') &&
-          navigator.onLine === false) window.activateOfflineSession();
-    }, 350);
+          document.body.classList.contains('auth-loading')) window.activateOfflineSession();
+    }, 1800);
   });
   window.addEventListener('offline', () => {
     if (document.body.classList.contains('auth-loading') && typeof window.activateOfflineSession === 'function') {
@@ -169,6 +171,7 @@ if ('serviceWorker' in navigator) {
                 if (!uid) return false;
                 prepareUserLocalData(uid);
                 window.__khiyatiOfflineActivated = true;
+                window.__khiyatiExplicitLogout = false;
                 firebaseUser = null;
                 document.body.classList.remove('auth-loading');
                 document.getElementById('auth-screen')?.classList.add('hidden');
@@ -589,9 +592,16 @@ if ('serviceWorker' in navigator) {
         }
 
         function handleFirebaseSignedOut() {
+            // A failed Firebase import/auth check must not destroy the local
+            // session. Only an explicit user logout may return to login.
+            if (!window.__khiyatiExplicitLogout && localStorage.getItem(offlineSessionKey) === '1') {
+                window.activateOfflineSession?.();
+                return;
+            }
             firebaseUser = null;
             activeUid = null;
             try { localStorage.removeItem(offlineSessionKey); } catch (error) {}
+            window.__khiyatiOfflineActivated = false;
             document.body.classList.remove('auth-loading');
             document.getElementById('app-shell')?.classList.add('hidden');
             document.getElementById('auth-screen')?.classList.remove('hidden');
