@@ -111,6 +111,23 @@ async function syncV2(uid, data, migrationId = `sync-${Date.now()}`) {
   await setDoc(doc(db, uid ? `users/${uid}/appData/meta` : 'users/invalid'), { ...meta, ownerUid: uid, schemaVersion: SCHEMA_VERSION, migrationId, updatedAt: serverTimestamp() }, { merge: false });
 }
 
+// Preserve records created/updated offline while retaining records added on another device.
+ // Local records win on matching IDs; remote-only records are never discarded during reconnect.
+function mergeOfflineSnapshot(localData, remoteData) {
+  const local = localData || {}, remote = remoteData || {};
+  const merged = { ...remote, ...local };
+  for (const field of ARRAY_FIELDS) {
+    const remoteRows = Array.isArray(remote[field]) ? remote[field] : [];
+    const localRows = Array.isArray(local[field]) ? local[field] : [];
+    const byId = new Map();
+    const idOf = (row, index, prefix) => String(row?.id ?? row?.orderId ?? row?.clientId ?? `${prefix}-fallback-${index}`);
+    remoteRows.forEach((row, index) => byId.set(idOf(row, index, 'remote'), row));
+    localRows.forEach((row, index) => byId.set(idOf(row, index, 'local'), row));
+    merged[field] = Array.from(byId.values());
+  }
+  return merged;
+}
+
 async function ensureUserDocumentInternal(user) {
   const uid = user.uid;
   try {
@@ -119,11 +136,13 @@ async function ensureUserDocumentInternal(user) {
     // An explicit local import or offline edit is newer than the cloud copy.
     // Push it first so logout/relogin cannot restore the older cloud snapshot.
     if (window.hasPendingLocalSync?.(uid) && useful(localData)) {
-      window.firebaseCloudStatus?.('جاري تثبيت النسخة المحلية المستوردة…');
-      await syncV2(uid, localData, `local-priority-${Date.now()}`);
+      window.firebaseCloudStatus?.('جاري دمج التغييرات المحفوظة دون اتصال…');
+      const remoteData = await loadV2(uid);
+      const mergedData = remoteData ? mergeOfflineSnapshot(localData, remoteData) : localData;
+      await syncV2(uid, mergedData, `offline-merge-${Date.now()}`);
       window.clearLocalSyncPending?.(uid);
-      window.applyAppDataSnapshot?.(localData);
-      window.firebaseCloudStatus?.('تم تثبيت النسخة المستوردة');
+      window.applyAppDataSnapshot?.(mergedData);
+      window.firebaseCloudStatus?.('تم دمج البيانات المحلية والسحابية');
       return;
     }
     const current = await loadV2(uid);
