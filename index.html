@@ -12,6 +12,17 @@
     <link rel="stylesheet" href="./style.css">
 </head>
 <body class="auth-loading bg-slate-50 text-slate-800 min-h-screen pb-20">
+    <script>
+    // Emergency offline boot: Firebase may be unable to import its remote SDKs.
+    // The full local-session restoration remains in script.js.
+    try {
+      if (!navigator.onLine && localStorage.getItem('momprenuer_offline_session_active') === '1') {
+        document.body.classList.remove('auth-loading');
+        document.getElementById('auth-screen')?.classList.add('hidden');
+        document.getElementById('app-shell')?.classList.remove('hidden');
+      }
+    } catch (_) {}
+    </script>
     <section id="auth-screen" dir="ltr" lang="en" class="min-h-screen flex items-center justify-center px-5 py-8 auth-screen">
         <div class="w-full max-w-md auth-card">
             <div class="auth-brand-circle"><img src="./icon.png" alt="Prestige Sewing logo"></div>

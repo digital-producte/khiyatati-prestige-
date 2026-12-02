@@ -2,9 +2,18 @@
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js').catch(error => console.warn('Service worker registration failed:', error));
+    // Firebase imports are remote and may be unavailable while offline. Give the
+    // local session priority so the auth-loading screen never becomes a blank page.
     setTimeout(() => {
-      if (document.body.classList.contains('auth-loading') && typeof activateOfflineSession === 'function') activateOfflineSession();
-    }, 1800);
+      if (typeof window.activateOfflineSession === 'function' &&
+          document.body.classList.contains('auth-loading') &&
+          navigator.onLine === false) window.activateOfflineSession();
+    }, 350);
+  });
+  window.addEventListener('offline', () => {
+    if (document.body.classList.contains('auth-loading') && typeof window.activateOfflineSession === 'function') {
+      window.activateOfflineSession();
+    }
   });
 }
         const defaultGoals = [
@@ -154,10 +163,12 @@ if ('serviceWorker' in navigator) {
 
         function activateOfflineSession() {
             try {
+                if (window.__khiyatiOfflineActivated) return true;
                 if (localStorage.getItem(offlineSessionKey) !== '1') return false;
                 const uid = localStorage.getItem(offlineUidKey);
                 if (!uid) return false;
                 prepareUserLocalData(uid);
+                window.__khiyatiOfflineActivated = true;
                 firebaseUser = null;
                 document.body.classList.remove('auth-loading');
                 document.getElementById('auth-screen')?.classList.add('hidden');
@@ -169,6 +180,9 @@ if ('serviceWorker' in navigator) {
                 return false;
             }
         }
+        // Explicit export is required because the Firebase module can fail to
+        // evaluate when its remote SDK imports are unavailable offline.
+        window.activateOfflineSession = activateOfflineSession;
         const automaticSupplyItems = ['قماش قطن أبيض', 'قماش بيج ناعم', 'قماش ستائر شيفون', 'خيط خياطة أسود/أبيض', 'أزرار وزينة مطرزة'];
         const shouldRemoveSupplyItem = item => {
             const name = String(item || '').trim().toLowerCase();
