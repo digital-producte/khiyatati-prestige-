@@ -1,7 +1,7 @@
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(error => console.warn('Service worker registration failed:', error));
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(error => console.warn('Service worker registration failed:', error));
     // Firebase imports are remote and may be unavailable while offline. Give the
     // local session priority so the auth-loading screen never becomes a blank page.
     setTimeout(() => {
@@ -186,14 +186,7 @@ if ('serviceWorker' in navigator) {
         // Explicit export is required because the Firebase module can fail to
         // evaluate when its remote SDK imports are unavailable offline.
         window.activateOfflineSession = activateOfflineSession;
-        const automaticSupplyItems = ['قماش قطن أبيض', 'قماش بيج ناعم', 'قماش ستائر شيفون', 'خيط خياطة أسود/أبيض', 'أزرار وزينة مطرزة'];
-        const shouldRemoveSupplyItem = item => {
-            const name = String(item || '').trim().toLowerCase();
-            return automaticSupplyItems.includes(item) || name.includes('قماش بيج') || name.includes('سحاب اسود') || name.includes('سحاب أسود') || name.includes('خمس سحاب');
-        };
-        supplyCatalog = supplyCatalog.filter(item => !shouldRemoveSupplyItem(item));
-        supplies = supplies.filter(item => !shouldRemoveSupplyItem(item.name));
-        Object.keys(purchasedCatalogItems).forEach(item => { if (shouldRemoveSupplyItem(item)) delete purchasedCatalogItems[item]; });
+        // v79: preserve all user-entered catalog and inventory records; no automatic deletion.
 
         function exportBackupData() {
             try {

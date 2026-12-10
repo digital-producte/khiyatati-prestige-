@@ -118,3 +118,9 @@ html[dir="ltr"] .text-right { text-align: left; }
 html[dir="ltr"] input, html[dir="ltr"] textarea, html[dir="ltr"] select { direction: ltr; text-align: left; }
 body.auth-loading #auth-screen { visibility: hidden; }
 body.auth-loading #app-shell { visibility: hidden; }
+
+/* v79: offline-first visibility and font fallback safeguards */
+.hidden { display: none !important; }
+body.auth-loading #auth-screen { visibility: hidden; }
+body { font-family: 'Tajawal', 'Noto Sans Arabic', system-ui, sans-serif; }
+img, svg { max-width: 100%; }
